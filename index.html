@@ -277,7 +277,6 @@
 <div class="wrap">
   <footer>
     <p>$FOOD is a memecoin with no promise of value or return. Creator fees go to charity through pump.fun Charity Coins and donate.gg. None of these charities are affiliated with $FOOD or have endorsed it.</p>
-    <p><button class="btn sm ghost" id="replay" type="button">Replay intro</button></p>
     <p>The chart shows the shape of Google Trends interest for "can't afford food" since 2004 and is drawn for illustration.</p>
   </footer>
 </div>
@@ -359,7 +358,6 @@
     play();
   }
   $("skip").addEventListener("click", () => { skipped = true; endIntro(); });
-  $("replay").addEventListener("click", () => { scrollTo(0, 0); location.reload(); });
   function phonePoint() { // where the phone sits in the cover-fitted scene
     const vw = innerWidth, vh = innerHeight, S = 1254, k = Math.max(vw / S, vh / S), w = S * k, h = S * k;
     return { x: (vw - w) * .65 + .65 * w, y: (vh - h) * .49 + .49 * h };
