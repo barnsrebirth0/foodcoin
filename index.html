@@ -79,6 +79,11 @@
   .irise-txt .end { font: 400 clamp(34px, 4.6vw, 60px)/1 "Instrument Serif", serif; margin-top: 30px; opacity: 0; transition: opacity .8s; }
   .irise-txt .end em { color: var(--glow); }
   .irise-txt.s1 .k { opacity: 1; } .irise-txt.s2 .ath { opacity: 1; transform: none; } .irise-txt.s3 .end { opacity: 1; }
+  #iGate { position: absolute; inset: 0; z-index: 6; border: 0; background: #05070d; color: var(--text); cursor: pointer; display: grid; place-content: center; gap: 14px; text-align: center; font-family: "Inter", sans-serif; transition: opacity .6s; }
+  #iGate .g1 { font: 400 clamp(54px, 9vw, 120px)/1 "Instrument Serif", serif; color: var(--glow); text-shadow: 0 0 40px rgba(150,185,255,.4); }
+  #iGate .g2 { font-size: 14px; letter-spacing: .14em; color: var(--mute); animation: gpulse 1.8s ease-in-out infinite; }
+  @keyframes gpulse { 50% { opacity: .35; } }
+  #iGate.gone { opacity: 0; pointer-events: none; }
   #skip { position: fixed; right: 18px; bottom: 18px; z-index: 45; }
   #skip[hidden] { display: none; }
 
@@ -167,6 +172,7 @@
 </head>
 <body>
 <div id="intro" aria-hidden="true">
+  <button id="iGate" type="button"><span class="g1">2:47 AM</span><span class="g2">tap to enter</span></button>
   <div class="ilayer" id="iScene"></div>
   <div id="iFlash"></div>
   <div id="iTime">2:47 AM</div>
@@ -349,6 +355,45 @@
   let skipped = false, introDone = false;
   if ("scrollRestoration" in history) history.scrollRestoration = "manual";
   scrollTo(0, 0);
+  /* intro sound, all made in the browser (starts on the tap) */
+  let AC = null, master = null, padNodes = [];
+  function audioStart() {
+    try { AC = new (window.AudioContext || window.webkitAudioContext)(); master = AC.createGain(); master.gain.value = .9; master.connect(AC.destination); } catch (e) { AC = null; }
+  }
+  function env(g, t, a, peak, d) { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + d); }
+  function noiseBuf(sec) { const b = AC.createBuffer(1, AC.sampleRate * sec, AC.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; return b; }
+  function sPad() { // low, uneasy room tone
+    if (!AC) return; const t = AC.currentTime, lp = AC.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 700; lp.connect(master);
+    const g = AC.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(.07, t + 2.5); g.connect(lp);
+    [110, 164.81, 220, 261.63].forEach((f, i) => { const o = AC.createOscillator(); o.type = i % 2 ? "triangle" : "sine"; o.frequency.value = f; o.detune.value = (i - 1.5) * 6; o.connect(g); o.start(t); padNodes.push(o); });
+    padNodes.push(g);
+  }
+  function sPadOut(sec) { if (!AC || !padNodes.length) return; const g = padNodes[padNodes.length - 1], t = AC.currentTime; g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(g.gain.value, t); g.gain.exponentialRampToValueAtTime(0.0001, t + sec); padNodes.slice(0, -1).forEach((o) => o.stop(t + sec + .1)); padNodes = []; }
+  function sBeat() { // soft heartbeat
+    if (!AC) return; [0, .22].forEach((dt, k) => { const t = AC.currentTime + dt, o = AC.createOscillator(), g = AC.createGain(); o.frequency.setValueAtTime(70, t); o.frequency.exponentialRampToValueAtTime(40, t + .18); env(g, t, .01, k ? .18 : .28, .2); o.connect(g); g.connect(master); o.start(t); o.stop(t + .3); });
+  }
+  function sWhoosh() {
+    if (!AC) return; const t = AC.currentTime, n = AC.createBufferSource(), bp = AC.createBiquadFilter(), g = AC.createGain(); n.buffer = noiseBuf(1.2); bp.type = "bandpass"; bp.Q.value = .8;
+    bp.frequency.setValueAtTime(300, t); bp.frequency.exponentialRampToValueAtTime(4000, t + .9); env(g, t, .7, .22, .3); n.connect(bp); bp.connect(g); g.connect(master); n.start(t); n.stop(t + 1.2);
+  }
+  function sKey(deep) {
+    if (!AC) return; const t = AC.currentTime, n = AC.createBufferSource(), bp = AC.createBiquadFilter(), g = AC.createGain(); n.buffer = noiseBuf(.05); bp.type = "bandpass"; bp.frequency.value = deep ? 900 : 2400 + Math.random() * 900; bp.Q.value = 3;
+    env(g, t, .002, deep ? .5 : .32, deep ? .09 : .04); n.connect(bp); bp.connect(g); g.connect(master); n.start(t); n.stop(t + .12);
+  }
+  function sRiser(sec) {
+    if (!AC) return; const t = AC.currentTime, n = AC.createBufferSource(), hp = AC.createBiquadFilter(), g = AC.createGain(); n.buffer = noiseBuf(sec + .2); hp.type = "highpass";
+    hp.frequency.setValueAtTime(400, t); hp.frequency.exponentialRampToValueAtTime(6000, t + sec); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(.12, t + sec); g.gain.exponentialRampToValueAtTime(0.0001, t + sec + .08);
+    n.connect(hp); hp.connect(g); g.connect(master); n.start(t); n.stop(t + sec + .2);
+  }
+  function sBoom() {
+    if (!AC) return; const t = AC.currentTime, o = AC.createOscillator(), g = AC.createGain(); o.frequency.setValueAtTime(90, t); o.frequency.exponentialRampToValueAtTime(32, t + 1.4); env(g, t, .01, .9, 1.5); o.connect(g); g.connect(master); o.start(t); o.stop(t + 1.7);
+    const n = AC.createBufferSource(), lp = AC.createBiquadFilter(), g2 = AC.createGain(); n.buffer = noiseBuf(.5); lp.type = "lowpass"; lp.frequency.value = 1200; env(g2, t, .005, .35, .35); n.connect(lp); lp.connect(g2); g2.connect(master); n.start(t); n.stop(t + .5);
+  }
+  function sChord() { // gentle, hopeful resolve
+    if (!AC) return; const t = AC.currentTime;
+    [261.63, 329.63, 392, 523.25].forEach((f, i) => { const o = AC.createOscillator(), g = AC.createGain(); o.type = "triangle"; o.frequency.value = f; env(g, t + i * .09, .02, .09, 2.6); o.connect(g); g.connect(master); o.start(t + i * .09); o.stop(t + i * .09 + 2.8); });
+  }
+
   function endIntro() {
     if (introDone) return; introDone = true;
     $("intro").classList.add("gone"); $("skip").hidden = true;
@@ -357,7 +402,7 @@
     setTimeout(() => { $("intro").style.display = "none"; }, 1000);
     play();
   }
-  $("skip").addEventListener("click", () => { skipped = true; endIntro(); });
+  $("skip").addEventListener("click", () => { skipped = true; sPadOut(.6); endIntro(); });
   function phonePoint() { // where the phone sits in the cover-fitted scene
     const vw = innerWidth, vh = innerHeight, S = 1254, k = Math.max(vw / S, vh / S), w = S * k, h = S * k;
     return { x: (vw - w) * .65 + .65 * w, y: (vh - h) * .49 + .49 * h };
@@ -370,12 +415,15 @@
     sc.style.transformOrigin = P.x + "px " + P.y + "px";
     $("intro").style.setProperty("--px", P.x + "px"); $("intro").style.setProperty("--py", P.y + "px");
     // 1. the room: a kid on the edge of his bed, lit by his phone
+    await new Promise((res) => $("iGate").addEventListener("click", res, { once: true }));
+    audioStart(); $("iGate").classList.add("gone"); sPad();
     await wait(300); if (skipped) return;
     $("iTime").classList.add("on"); sc.classList.add("on");
+    sBeat(); setTimeout(sBeat, 1100); setTimeout(sBeat, 2200);
     anim(sc, [{ transform: "scale(1)" }, { transform: "scale(1.18)" }], 3200, "linear");
     await wait(3000); if (skipped) return;
     // 2. into the phone
-    anim(sc, [{ transform: "scale(1.18)" }, { transform: "scale(4)" }], 900, "cubic-bezier(.6,0,.9,.4)");
+    anim(sc, [{ transform: "scale(1.18)" }, { transform: "scale(4)" }], 900, "cubic-bezier(.6,0,.9,.4)"); sWhoosh();
     anim($("iFlash"), [{ opacity: 0 }, { opacity: 1 }], 800);
     await wait(800); if (skipped) return;
     $("iSearch").classList.add("on"); $("iTime").classList.remove("on");
@@ -383,19 +431,19 @@
     sc.classList.remove("on");
     // 3. he types it
     await wait(500); if (skipped) return;
-    for (let i = 1; i <= Q.length; i++) { if (skipped) return; $("iQ").textContent = Q.slice(0, i); await wait(85 + Math.random() * 70); }
+    for (let i = 1; i <= Q.length; i++) { if (skipped) return; $("iQ").textContent = Q.slice(0, i); sKey(); await wait(85 + Math.random() * 70); }
     await wait(350); if (skipped) return;
-    $("iBar").classList.add("press"); await wait(140); $("iBar").classList.remove("press");
+    $("iBar").classList.add("press"); sKey(true); await wait(140); $("iBar").classList.remove("press");
     await wait(400); if (skipped) return;
     $("iReply").classList.add("on");
     await wait(2300); if (skipped) return;
     // 4. and the line keeps climbing
-    $("iRise").classList.add("on"); $("iSearch").classList.remove("on");
+    $("iRise").classList.add("on"); $("iSearch").classList.remove("on"); sRiser(1.45);
     await wait(80); $("iRise").classList.add("pan");
     await wait(700); if (skipped) return;
     $("iRiseTxt").classList.add("s1"); await wait(700); if (skipped) return;
-    $("iRiseTxt").classList.add("s2"); await wait(1300); if (skipped) return;
-    $("iRiseTxt").classList.add("s3"); await wait(1600); if (skipped) return;
+    $("iRiseTxt").classList.add("s2"); sBoom(); await wait(1300); if (skipped) return;
+    $("iRiseTxt").classList.add("s3"); sChord(); sPadOut(2.4); await wait(1600); if (skipped) return;
     endIntro();
   }
 
