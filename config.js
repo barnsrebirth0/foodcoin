@@ -9,7 +9,7 @@ window.FOOD = {
     { name: "Feeding America", url: "https://www.feedingamerica.org/" },
     { name: "Meals on Wheels America", url: "https://www.mealsonwheelsamerica.org/" },
     { name: "No Kid Hungry", url: "https://www.nokidhungry.org/" },
-    { name: "Action Against Hunger", url: "https://www.actionagainsthunger.org/" },
+    { name: "Food For The Poor", url: "https://foodforthepoor.org/" },
   ],
   GOAL_USD: 30000,
   // Live meals counter (on-chain). Set at launch from the coin's fee-sharing config.
